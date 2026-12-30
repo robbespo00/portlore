@@ -25,7 +25,6 @@ import (
 	"github.com/robbespo00/portlore/internal/probe"
 	"github.com/robbespo00/portlore/internal/scan"
 	"github.com/robbespo00/portlore/internal/server"
-	"github.com/robbespo00/portlore/internal/service"
 	"github.com/robbespo00/portlore/internal/store"
 )
 
@@ -37,13 +36,15 @@ const (
 const usage = `portlore is a home page for your localhost.
 
 Usage:
-  portlore serve            run the dashboard on http://localhost:7117
-  portlore install          run it now and at every login
-  portlore uninstall        stop doing that
+  portlore start            run the dashboard now and at every login
+  portlore stop             stop it, and do not run it at login
+  portlore status           say whether it is running
+  portlore serve            run it in this terminal instead
 
   portlore ls               list what is running, and what usually is
   portlore which <port>     say what is on a port
   portlore free [port]      print the next free port (from 3000 by default)
+  portlore open             open the dashboard, http://localhost:7117
   portlore open <port|name> open a service in the browser
   portlore version          print the version
 
@@ -83,6 +84,8 @@ func Main(ctx context.Context, args []string, version string) int {
 		return 0
 	case errors.Is(err, errUsage):
 		return 2
+	case errors.Is(err, errStopped):
+		return 1 // already said
 	default:
 		fmt.Fprintln(os.Stderr, "portlore:", err)
 		return 1
@@ -95,7 +98,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return nil
 	}
 	commands := map[string]func(context.Context, []string) error{
-		"serve": a.serve, "install": a.install, "uninstall": a.uninstall,
+		"start": a.start, "stop": a.stop, "status": a.status, "serve": a.serve,
 		"ls": a.list, "which": a.which, "free": a.free, "open": a.open,
 	}
 	switch name := args[0]; name {
@@ -147,6 +150,7 @@ type serveOptions struct {
 	port       int
 	listen     string
 	allowHosts hostList
+	managed    bool
 }
 
 func (a *app) serveOptions(name string, args []string) (serveOptions, error) {
@@ -155,6 +159,9 @@ func (a *app) serveOptions(name string, args []string) (serveOptions, error) {
 	fs.IntVar(&o.port, "port", defaultPort, "`port` for the dashboard")
 	fs.StringVar(&o.listen, "listen", "127.0.0.1", "`address` to listen on besides localhost; anything but loopback lets\nothers on that network see your projects, without a password")
 	fs.Var(&o.allowHosts, "allow-host", "extra host `name` to answer to, such as a Tailscale name (repeatable)")
+	if name == "serve" {
+		fs.BoolVar(&o.managed, "managed", false, "exit when portlore is upgraded, so that whatever keeps it\nrunning starts the new version (used by \"portlore start\")")
+	}
 	return o, parse(fs, args, 0)
 }
 
@@ -185,7 +192,7 @@ func (a *app) serve(ctx context.Context, args []string) error {
 	}
 	listeners, err := listen(o.listen, o.port)
 	if err != nil {
-		if _, ok := a.daemon(ctx, o.port); ok {
+		if _, _, ok := a.daemon(ctx, o.port); ok {
 			return fmt.Errorf("already running at http://localhost:%d", o.port)
 		}
 		return fmt.Errorf("%w (choose another port with --port)", err)
@@ -199,6 +206,11 @@ func (a *app) serve(ctx context.Context, args []string) error {
 	}
 	slog.Info("portlore is running", "url", fmt.Sprintf("http://localhost:%d", o.port), "memory", a.memory)
 
+	if o.managed {
+		var upgraded context.CancelFunc
+		ctx, upgraded = context.WithCancel(ctx)
+		go watchExecutable(ctx, upgraded)
+	}
 	go e.Watch(ctx, scanEvery, func(err error) { slog.Error("scan failed", "err", err) })
 
 	srv := &http.Server{
@@ -243,41 +255,6 @@ func listen(address string, port int) ([]net.Listener, error) {
 	return listeners, nil
 }
 
-func (a *app) install(_ context.Context, args []string) error {
-	o, err := a.serveOptions("install", args)
-	if err != nil {
-		return err
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if strings.Contains(exe, "go-build") {
-		return errors.New("this is a temporary build from \"go run\"; install the binary first with \"go install ./cmd/portlore\"")
-	}
-	serve := []string{"serve", "--port", strconv.Itoa(o.port), "--listen", o.listen}
-	for _, h := range o.allowHosts {
-		serve = append(serve, "--allow-host", h)
-	}
-	path, err := service.Install(exe, serve)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(a.out, "portlore is running at http://localhost:%d and will start at login.\nRegistered in %s\n", o.port, path)
-	return nil
-}
-
-func (a *app) uninstall(_ context.Context, args []string) error {
-	if err := parse(a.flags("uninstall", ""), args, 0); err != nil {
-		return err
-	}
-	if err := service.Uninstall(); err != nil {
-		return err
-	}
-	fmt.Fprintf(a.out, "portlore no longer starts at login. Its memory is still in %s\n", a.memory)
-	return nil
-}
-
 // source is what the read commands need: the running dashboard if there is
 // one, otherwise a scan made on the spot.
 type source interface {
@@ -287,13 +264,13 @@ type source interface {
 }
 
 func (a *app) source(ctx context.Context, port int) (source, error) {
-	if c, ok := a.daemon(ctx, port); ok {
+	if c, _, ok := a.daemon(ctx, port); ok {
 		return c, nil
 	}
 	return a.newEngine()
 }
 
-func (a *app) daemon(ctx context.Context, port int) (*client, bool) {
+func (a *app) daemon(ctx context.Context, port int) (*client, server.Health, bool) {
 	c := &client{base: fmt.Sprintf("http://127.0.0.1:%d", port), http: &http.Client{
 		Timeout: 15 * time.Second, Transport: &http.Transport{},
 	}}
@@ -301,7 +278,7 @@ func (a *app) daemon(ctx context.Context, port int) (*client, bool) {
 	defer cancel()
 	var h server.Health
 	err := c.get(ctx, "/api/health", &h)
-	return c, err == nil && h.App == server.AppName
+	return c, h, err == nil && h.App == server.AppName
 }
 
 func dashboardFlag(fs *flag.FlagSet) *int {

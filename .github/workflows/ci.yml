@@ -35,3 +35,19 @@ jobs:
           curl --fail --silent http://localhost:7117/api/health
           bin/portlore ls --all
           bin/portlore which 7117 | grep dashboard
+
+  # Installs the release archives with Homebrew, then runs portlore the way a
+  # person would: start, upgrade, stop.
+  homebrew:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: scripts/test-homebrew.sh

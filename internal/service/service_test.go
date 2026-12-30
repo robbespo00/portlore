@@ -8,6 +8,19 @@ import (
 	"testing"
 )
 
+func TestStablePath(t *testing.T) {
+	for in, want := range map[string]string{
+		"/opt/homebrew/Cellar/portlore/0.1.0/bin/portlore":              "/opt/homebrew/opt/portlore/bin/portlore",
+		"/home/linuxbrew/.linuxbrew/Cellar/portlore/0.1.0/bin/portlore": "/home/linuxbrew/.linuxbrew/opt/portlore/bin/portlore",
+		"/opt/homebrew/bin/portlore":                                    "/opt/homebrew/bin/portlore",
+		"/Users/ada/go/bin/portlore":                                    "/Users/ada/go/bin/portlore",
+	} {
+		if got := stablePath(in); got != want {
+			t.Errorf("stablePath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestDefinitions(t *testing.T) {
 	command := []string{"/Users/R&D/bin/portlore", "serve", "--port", "7117"}
 

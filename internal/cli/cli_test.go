@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/robbespo00/portlore/internal/engine"
 )
@@ -100,5 +102,35 @@ func TestListenKeepsLoopback(t *testing.T) {
 		for _, ln := range listeners {
 			ln.Close()
 		}
+	}
+}
+
+func TestWatchFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "portlore")
+	write := func(data string) {
+		// Upgrades replace the file; they do not write into it.
+		if err := os.WriteFile(path+".new", []byte(data), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".new", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("one")
+	changed := make(chan struct{})
+	go watchFile(t.Context(), path, 10*time.Millisecond, func() { close(changed) })
+
+	select {
+	case <-changed:
+		t.Fatal("reported a change that did not happen")
+	case <-time.After(100 * time.Millisecond):
+	}
+	_ = os.Remove(path)
+	time.Sleep(30 * time.Millisecond)
+	write("two!")
+	select {
+	case <-changed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("missed the upgrade")
 	}
 }

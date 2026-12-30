@@ -59,7 +59,7 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/app.js", "", 200, ""},
 		{"GET", "/manifest.json", "", 200, `"start_url": "/"`},
 		{"GET", "/icon-512.png", "", 200, "PNG"},
-		{"GET", "/api/health", "", 200, `"version":"1.2.3"`},
+		{"GET", "/api/health", "", 200, `"version":"1.2.3","pid":`},
 		{"GET", "/api/snapshot", "", 200, `"port":8000`},
 		{"GET", "/api/ports/3000", "", 200, `"status":"free"`},
 		{"GET", "/api/ports/70000", "", 400, "1 to 65535"},

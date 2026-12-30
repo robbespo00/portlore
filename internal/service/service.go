@@ -10,8 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const label = "io.github.robbespo00.portlore"
@@ -19,48 +21,43 @@ const label = "io.github.robbespo00.portlore"
 // ErrUnsupported is returned on systems without a known service manager.
 var ErrUnsupported = errors.New("starting at login is supported on macOS and on Linux with systemd")
 
-// Install registers executable to run with args at login, and starts it now.
-// Installing again replaces the previous registration.
-func Install(executable string, args []string) (path string, err error) {
-	home, err := os.UserHomeDir()
+// Start registers executable to run with args at every login, and runs it now.
+// Starting again replaces the previous registration.
+func Start(executable string, args []string) error {
+	path, content, err := current(append([]string{stablePath(executable)}, args...))
 	if err != nil {
-		return "", err
-	}
-	command := append([]string{executable}, args...)
-	path, content, err := definition(runtime.GOOS, home, command)
-	if err != nil {
-		return "", err
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
+		return err
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		return "", err
+		return err
 	}
 	if runtime.GOOS == "darwin" {
 		_ = run("launchctl", "bootout", domain()+"/"+label) // not loaded yet, usually
-		return path, run("launchctl", "bootstrap", domain(), path)
+		// Removing a job takes launchd a moment, and until then adding it fails.
+		for range 20 {
+			if err = run("launchctl", "bootstrap", domain(), path); err == nil {
+				return nil
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		return err
 	}
-	return path, errors.Join(
+	return errors.Join(
 		run("systemctl", "--user", "daemon-reload"),
 		run("systemctl", "--user", "enable", unit),
 		run("systemctl", "--user", "restart", unit),
 	)
 }
 
-// Uninstall stops portlore and removes its registration. What portlore
-// remembers is left alone.
-func Uninstall() error {
-	home, err := os.UserHomeDir()
+// Stop ends portlore and removes its registration. What portlore remembers is
+// left alone.
+func Stop() error {
+	path, _, err := current(nil)
 	if err != nil {
 		return err
-	}
-	path, _, err := definition(runtime.GOOS, home, []string{""})
-	if err != nil {
-		return err
-	}
-	if _, err := os.Stat(path); err != nil {
-		return errors.New("portlore is not installed as a login service")
 	}
 	if runtime.GOOS == "darwin" {
 		_ = run("launchctl", "bootout", domain()+"/"+label)
@@ -68,6 +65,40 @@ func Uninstall() error {
 		_ = run("systemctl", "--user", "disable", "--now", unit)
 	}
 	return os.Remove(path)
+}
+
+// Registered reports whether portlore starts at login.
+func Registered() bool {
+	path, _, err := current(nil)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+// LogHint says where to look when portlore does not start.
+func LogHint() string {
+	if runtime.GOOS == "darwin" {
+		return "~/Library/Logs/portlore.log"
+	}
+	return "journalctl --user -u portlore"
+}
+
+func current(command []string) (path, content string, err error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", err
+	}
+	return definition(runtime.GOOS, home, command)
+}
+
+var cellar = regexp.MustCompile(`^(.*)/Cellar/([^/]+)/[^/]+/bin/([^/]+)$`)
+
+// stablePath replaces a versioned Homebrew path, which disappears with the
+// next upgrade, with the link that always points at the current version.
+func stablePath(executable string) string {
+	return cellar.ReplaceAllString(executable, "$1/opt/$2/bin/$3")
 }
 
 const unit = "portlore.service"
@@ -122,7 +153,7 @@ Description=portlore, a home page for your localhost
 
 [Service]
 ExecStart=%s
-Restart=on-failure
+Restart=always
 
 [Install]
 WantedBy=default.target

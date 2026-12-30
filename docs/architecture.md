@@ -23,7 +23,7 @@ flowchart LR
 | `store` | Keeps the memory file |
 | `engine` | Combines all of the above into a snapshot |
 | `server` | Serves the snapshot and the dashboard |
-| `service` | Registers portlore with launchd or systemd |
+| `service` | Runs portlore in the background with launchd or systemd |
 | `cli` | Parses commands; uses the running dashboard, or an engine of its own |
 
 ## Decisions worth knowing
@@ -37,5 +37,7 @@ flowchart LR
 **A port is free only if three things agree:** nobody listens on it, no remembered service calls it home, and the system lets us bind it. The last check covers processes we cannot see. It tries loopback and wildcard addresses, because macOS lets both share a port, and it binds without listening, so the firewall stays quiet.
 
 **Scans are shared.** Requests reuse a snapshot up to two seconds old, and concurrent requests wait for the same scan.
+
+**Upgrades restart the dashboard.** In the background portlore runs with `--managed`: it watches its own executable, and exits when another build replaces it. launchd or systemd then starts the new one. Under Homebrew it is registered by its `opt` path, because the versioned one disappears with the next upgrade.
 
 **A JSON file, not a database.** The memory is a few hundred records at most, always read whole. It is replaced atomically, and an unreadable file is set aside rather than overwritten.

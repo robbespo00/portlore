@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +42,7 @@ const AppName = "portlore"
 type Health struct {
 	App     string `json:"app"`
 	Version string `json:"version"`
+	PID     int    `json:"pid"`
 }
 
 // Engine is what the server needs from the engine package.
@@ -84,7 +86,7 @@ func New(e Engine, version string, allowedHosts []string) http.Handler {
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
-	reply(w, http.StatusOK, Health{AppName, s.version})
+	reply(w, http.StatusOK, Health{AppName, s.version, os.Getpid()})
 }
 
 func (s *server) snapshot(w http.ResponseWriter, r *http.Request) {

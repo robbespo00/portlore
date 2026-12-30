@@ -24,16 +24,32 @@ It is a single binary with no dependencies beyond `lsof` and `ps`, there is noth
 
 ## Install
 
-You need macOS or Linux, and Go 1.25 or later.
+With [Homebrew](https://brew.sh), on macOS or Linux:
+
+```sh
+brew install robbespo00/tap/portlore
+portlore start
+```
+
+The dashboard is now at <http://localhost:7117>, and comes back at every login. After `brew upgrade` it restarts by itself.
+
+```sh
+portlore status   # is it running, and which version?
+portlore stop     # stop it, and do not start it at login
+```
+
+<details>
+<summary>Without Homebrew</summary>
+
+Download an archive from the [releases](https://github.com/robbespo00/portlore/releases), or build it with Go 1.25 or later:
 
 ```sh
 go install github.com/robbespo00/portlore/cmd/portlore@latest
-portlore install
 ```
 
-`portlore install` starts the dashboard at <http://localhost:7117>, now and at every login. To try it without installing anything permanent, run `portlore serve` instead.
-
 If your shell cannot find `portlore`, add `$(go env GOPATH)/bin` to your `PATH`.
+
+</details>
 
 ### As an app on your Mac
 
@@ -64,7 +80,7 @@ $ PORT=$(portlore free 8000) npm run dev
 By default only your own computer can open the dashboard. To reach it over a private network such as Tailscale, listen on that address as well:
 
 ```sh
-portlore install --listen 100.101.102.103 --allow-host my-mac.tailnet-name.ts.net
+portlore start --listen 100.101.102.103 --allow-host my-mac.tailnet-name.ts.net
 ```
 
 There is no password, so anyone on that network can see your project names, folders and start commands, and edit your notes. Do not expose it to a network you do not trust. Services that listen only on localhost are listed, but another device cannot open them.

@@ -19,6 +19,7 @@ jobs:
           cache: false
       - run: go test ./...
       - run: scripts/build-release.sh "$GITHUB_REF_NAME"
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/checksums.txt --verify-tag --generate-notes
+      - run: scripts/formula.sh "$GITHUB_REF_NAME" >dist/portlore.rb
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/checksums.txt dist/portlore.rb --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
