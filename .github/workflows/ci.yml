@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false # there are no dependencies to cache
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes lsof
+      - run: make check
+      - name: Smoke test
+        run: |
+          make build
+          bin/portlore serve & sleep 3
+          curl --fail --silent http://localhost:7117/api/health
+          bin/portlore ls --all
+          bin/portlore which 7117 | grep dashboard

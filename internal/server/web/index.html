@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="harbor">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>portlore</title>
+  <meta name="description" content="A home page for your localhost">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="preload" href="/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/theme.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>portlore</h1>
+    <input id="search" type="search" placeholder="port, project or note" aria-label="Search by port, project or note"
+           autocomplete="off" autocapitalize="off" spellcheck="false">
+  </header>
+  <p id="problem" role="alert" hidden></p>
+
+  <main>
+    <div id="lists"></div>
+    <div id="aside">
+      <section class="pane" id="details" aria-live="polite"></section>
+      <section class="pane" id="free"><h2>Free ports</h2><div id="free-ports"></div></section>
+    </div>
+  </main>
+
+  <footer>
+    <button type="button" data-press="Enter"><kbd>enter</kbd> open</button>
+    <button type="button" data-press="/"><kbd>/</kbd> search</button>
+    <button type="button" data-press="n"><kbd>n</kbd> name and note</button>
+    <button type="button" data-press="c"><kbd>c</kbd> copy start command</button>
+    <button type="button" data-press="f"><kbd>f</kbd> free port</button>
+    <button type="button" data-press="t"><kbd>t</kbd> colors</button>
+  </footer>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <h2 id="editor-title"></h2>
+      <label for="editor-name">Name</label>
+      <input id="editor-name" maxlength="80" autocomplete="off">
+      <label for="editor-note">Note</label>
+      <textarea id="editor-note" maxlength="500" rows="3" placeholder="What it is for, who uses it"></textarea>
+      <p id="editor-problem" role="alert" hidden></p>
+      <div class="buttons">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="editor-cancel">Cancel</button>
+        <button type="button" id="editor-forget" class="danger">Forget it</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="colors" aria-labelledby="colors-title">
+    <form method="dialog">
+      <h2 id="colors-title">Colors</h2>
+      <div id="themes"></div>
+      <fieldset>
+        <legend>Your own</legend>
+        <label>Background <input type="color" id="custom-back"></label>
+        <label>Highlight <input type="color" id="custom-pick"></label>
+      </fieldset>
+      <div class="buttons"><button type="submit" class="primary">Done</button></div>
+    </form>
+  </dialog>
+
+  <p id="toast" role="status"></p>
+</body>
+</html>

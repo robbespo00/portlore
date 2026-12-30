@@ -1,0 +1,19 @@
+name: Bug report
+description: Something is wrong or missing in the list
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Output of `portlore ls --all --json`, for the service in question
+      description: It contains folder names and start commands. Remove anything private.
+      render: json
+  - type: input
+    attributes:
+      label: Operating system and output of `portlore version`
+    validations:
+      required: true
