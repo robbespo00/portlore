@@ -8,12 +8,18 @@ number=${version#v}
 base=${2:-https://github.com/robbespo00/portlore/releases/download/$version}
 cd "$(dirname "$0")/.."
 
-source() {
+archive_lines() {
   archive="portlore_${number}_$1.tar.gz"
   sum=$(awk -v name="./$archive" '$2 == name { print $1 }' dist/checksums.txt)
   [ -n "$sum" ] || { echo "$archive is not in dist/checksums.txt" >&2; exit 1; }
   printf '      url "%s/%s"\n      sha256 "%s"\n' "$base" "$archive" "$sum"
 }
+
+# Read before printing, because a failure inside the text would go unnoticed.
+darwin_arm64=$(archive_lines darwin_arm64)
+darwin_amd64=$(archive_lines darwin_amd64)
+linux_arm64=$(archive_lines linux_arm64)
+linux_amd64=$(archive_lines linux_amd64)
 
 cat <<FORMULA
 class Portlore < Formula
@@ -24,10 +30,10 @@ class Portlore < Formula
 
   on_macos do
     on_arm do
-$(source darwin_arm64)
+$darwin_arm64
     end
     on_intel do
-$(source darwin_amd64)
+$darwin_amd64
     end
   end
 
@@ -35,10 +41,10 @@ $(source darwin_amd64)
     depends_on "lsof"
 
     on_arm do
-$(source linux_arm64)
+$linux_arm64
     end
     on_intel do
-$(source linux_amd64)
+$linux_amd64
     end
   end
 
