@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"net"
 	"os"
 	"path/filepath"
@@ -132,5 +133,25 @@ func TestWatchFile(t *testing.T) {
 	case <-changed:
 	case <-time.After(5 * time.Second):
 		t.Fatal("missed the upgrade")
+	}
+}
+
+func TestHelp(t *testing.T) {
+	a, out := newApp(t)
+	if err := a.run(t.Context(), []string{"help"}); err != nil || out.String() != usage {
+		t.Errorf("help: %v\n%s", err, out)
+	}
+	for name, text := range about {
+		if !strings.Contains(usage, "portlore "+name) {
+			t.Errorf("%s is missing from the general help", name)
+		}
+		a, out := newApp(t)
+		err := a.run(t.Context(), []string{"help", name})
+		if !errors.Is(err, flag.ErrHelp) || !strings.Contains(out.String(), text) || !strings.HasPrefix(out.String(), "Usage: portlore "+name) {
+			t.Errorf("help %s: %v\n%s", name, err, out)
+		}
+	}
+	if err := a.run(t.Context(), []string{"help", "nope"}); !errors.Is(err, errUsage) {
+		t.Errorf("help nope: %v", err)
 	}
 }

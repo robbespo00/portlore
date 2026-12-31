@@ -73,7 +73,7 @@ $ portlore open atlas
 $ PORT=$(portlore free 8000) npm run dev
 ```
 
-`portlore ls --json` prints the same data for scripts. These commands ask the dashboard if it is running, and scan by themselves if it is not.
+`portlore help` lists every command, and `portlore help free` explains one. `portlore ls --json` prints the same data for scripts. These commands ask the dashboard if it is running, and scan by themselves if it is not.
 
 ## From your phone or another computer
 

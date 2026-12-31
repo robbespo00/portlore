@@ -47,9 +47,39 @@ Usage:
   portlore open             open the dashboard, http://localhost:7117
   portlore open <port|name> open a service in the browser
   portlore version          print the version
-
-Run "portlore <command> -h" to see the options of a command.
+  portlore help [command]   print this, or how to use one command
 `
+
+// about explains each command in "portlore help <command>".
+var about = map[string]string{
+	"start": `Runs the dashboard in the background, now and at every login. Run it again to
+change its options.
+
+  portlore start
+  portlore start --port 9000`,
+	"stop":   `Stops the dashboard, and does not start it at login. Its memory is kept.`,
+	"status": `Says whether the dashboard is running, and which version. Fails if it is not.`,
+	"serve":  `Runs the dashboard in this terminal, until you press Ctrl+C.`,
+	"ls": `Lists the projects that are running, and the ones that are asleep.
+
+  portlore ls
+  portlore ls --all
+  portlore ls --json`,
+	"which": `Says what is on a port, or what usually is.
+
+  portlore which 8000`,
+	"free": `Prints the first port, from the given one up, that is not in use and does not
+belong to a project that is asleep.
+
+  portlore free 8000
+  PORT=$(portlore free 8000) npm run dev`,
+	"open": `Opens the dashboard, or the service with that port or name, in the browser. Part
+of a name is enough.
+
+  portlore open
+  portlore open 8000
+  portlore open notes`,
+}
 
 // app carries what commands need, so tests can replace it.
 type app struct {
@@ -106,23 +136,36 @@ func (a *app) run(ctx context.Context, args []string) error {
 		fmt.Fprintln(a.out, "portlore", a.version)
 		return nil
 	case "help", "--help", "-h":
-		fmt.Fprint(a.out, usage)
-		return nil
+		if len(args) == 1 {
+			fmt.Fprint(a.out, usage)
+			return nil
+		}
+		command, ok := commands[args[1]]
+		if !ok {
+			return a.unknown(args[1])
+		}
+		a.err = a.out // this help was asked for, so it is not an error
+		return command(ctx, []string{"-h"})
 	default:
 		command, ok := commands[name]
 		if !ok {
-			fmt.Fprintf(a.err, "portlore: unknown command %q\n\n%s", name, usage)
-			return errUsage
+			return a.unknown(name)
 		}
 		return command(ctx, args[1:])
 	}
+}
+
+func (a *app) unknown(command string) error {
+	fmt.Fprintf(a.err, "portlore: unknown command %q\n\n%s", command, usage)
+	return errUsage
 }
 
 func (a *app) flags(name, arguments string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(a.err)
 	fs.Usage = func() {
-		fmt.Fprintf(a.err, "Usage: portlore %s [options] %s\n", name, arguments)
+		line := strings.TrimSpace(fmt.Sprintf("portlore %s [options] %s", name, arguments))
+		fmt.Fprintf(a.err, "Usage: %s\n\n%s\n\nOptions:\n", line, about[name])
 		fs.PrintDefaults()
 	}
 	return fs
@@ -401,7 +444,7 @@ func (a *app) free(ctx context.Context, args []string) error {
 }
 
 func (a *app) open(ctx context.Context, args []string) error {
-	fs := a.flags("open", "<port|name>")
+	fs := a.flags("open", "[port|name]")
 	dashboard := dashboardFlag(fs)
 	if err := parse(fs, args, 1); err != nil {
 		return err
